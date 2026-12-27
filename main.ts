@@ -77,7 +77,8 @@ function classify(state: BarsState, k: number): Regime {
   const syms = symbols(state);
   const breadth = syms.filter((s) => (ema6.get(s) ?? 0) > (ema18.get(s) ?? 0)).length;
   const r6 = syms.map((s) => ret(s, k, 6)).filter((x): x is number => x !== null).sort((a, b) => a - b);
-  const median = r6.length === 0 ? 0 : r6[Math.floor(r6.length / 2)]!;
+  const mid = Math.floor(r6.length / 2);
+  const median = r6.length === 0 ? 0 : r6.length % 2 === 1 ? r6[mid]! : (r6[mid - 1]! + r6[mid]!) / 2;
   if (breadth >= 5 && median > 0) return 'bullish';
   if (breadth <= 2) return 'bearish';
   return 'neutral';
@@ -150,7 +151,10 @@ await runBars({
       const pnl = p.cost > 0n ? value / Number(p.cost) - 1 : 0;
       const peak = Math.max(peakClose.get(s) ?? c, c);
       peakClose.set(s, peak);
-      const entryPx = p.qty > 0n ? c / (1 + pnl) : c;
+      // Average entry price in close units: cost is quote units, qty is asset
+      // units, and value/cost = pnl + 1 with value = qty * close / scale, so
+      // entry close-equivalent = c / (1 + pnl); guard the degenerate pnl -1.
+      const entryPx = p.qty > 0n && pnl > -0.999 ? c / (1 + pnl) : c;
       const below = c < (ema18.get(s) ?? c) ? (belowEma18.get(s) ?? 0) + 1 : 0;
       belowEma18.set(s, below);
       if (pnl <= -0.04) exits.add(s);
